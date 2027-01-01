@@ -4,7 +4,7 @@
 'use strict';
 
 const STORAGE_KEY = 'despensa.datos.v1';
-const COLS = ['lugares', 'cajas', 'lotes'];
+const COLS = ['lugares', 'cajas', 'lotes', 'fotos'];   // cada foto lleva el mismo id que su caja
 const DIAS_AVISO = 30;        // avisar un mes antes del vencimiento
 const MESES_REVISION = 6;     // revisar cada caja cada 6 meses
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
@@ -53,7 +53,7 @@ const categoriaDe = nombre => { const n = norm(nombre); return (CATEGORIAS.find(
 /* ---------- datos ---------- */
 // sucios: cambios que la nube todavía no confirmó ('col/id' → momento del cambio)
 // vinculo: despensa de la nube a la que pertenecen estos datos
-const nuevoDb = () => ({ version: 1, lugares: [], cajas: [], lotes: [], sucios: {}, vinculo: null });
+const nuevoDb = () => ({ version: 1, lugares: [], cajas: [], lotes: [], fotos: [], sucios: {}, vinculo: null });
 function normalizar(d) {
   const r = { ...nuevoDb(), ...(d && typeof d === 'object' ? d : {}) };
   COLS.forEach(c => { if (!Array.isArray(r[c])) r[c] = []; });
@@ -65,8 +65,8 @@ function cargar() {
   catch (e) { console.warn('No se pudieron leer los datos', e); return nuevoDb(); }
 }
 function guardarLocal() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
-  catch (e) { toast('No se pudo guardar en este dispositivo: falta espacio'); }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); return true; }
+  catch (e) { toast('No se pudo guardar en este dispositivo: falta espacio'); return false; }
 }
 let db = cargar();
 function subir() { guardarLocal(); if (window.Sync) window.Sync.empujar(); }
@@ -83,7 +83,7 @@ function quitar(col, id) {
 }
 const buscar = (col, id) => db[col].find(x => x.id === id);
 
-const estado = { tab: 'avisos', casa: leerPref('casa') || '', caja: null, busqueda: '', categoria: '' };
+const estado = { tab: 'avisos', casa: leerPref('casa') || '', caja: null, busqueda: '', categoria: '', fotoDe: null, escaneada: null };
 function leerPref(k) { try { return localStorage.getItem('despensa.' + k); } catch (e) { return null; } }
 function guardarPref(k, v) { try { localStorage.setItem('despensa.' + k, v); } catch (e) { /* nada */ } }
 
@@ -180,6 +180,7 @@ function vistaAvisos() {
   if (sig.length) h += seccion('Los siguientes en vencer', sig.map(l => filaLote(l, true)).join(''));
   return h;
 }
+const miniatura = c => { const f = buscar('fotos', c.id); return f ? `<img class="mini" src="${esc(f.datos)}" alt="">` : ''; };
 function vistaCajas() {
   const casas = lugares().filter(l => !estado.casa || l.id === estado.casa);
   return casas.map(lu => {
@@ -189,19 +190,24 @@ function vistaCajas() {
       const venc = ls.filter(l => l.vence && diasPara(l) < 0).length;
       const pron = ls.filter(l => l.vence && diasPara(l) >= 0 && diasPara(l) <= DIAS_AVISO).length;
       const nombres = [...new Set(ls.map(l => l.producto))];
-      return `<div class="fila"><button class="fila-main" data-action="abrir-caja" data-id="${esc(c.id)}"><strong>${esc(c.nombre)}</strong>
+      return `<div class="fila">${miniatura(c)}<button class="fila-main" data-action="abrir-caja" data-id="${esc(c.id)}"><strong>${esc(c.nombre)}</strong>
         <span class="muted small">${ls.length ? esc(nombres.slice(0, 4).join(', ')) + (nombres.length > 4 ? ` y ${nombres.length - 4} más` : '') : 'Vacía'}</span>
         ${venc ? `<span class="badge vencido">${plural(venc, 'vencido', 'vencidos')}</span> ` : ''}${pron ? `<span class="badge pronto">${pron} por vencer</span> ` : ''}${tocaRevisar(c) ? '<span class="badge pronto">Toca revisar</span>' : ''}
         </button></div>`;
     }).join('');
     const btn = `<button class="link" data-action="nueva-caja" data-lugar="${esc(lu.id)}">+ Nueva caja</button>`;
     return seccion(esc(lu.nombre), filas || vacio('Todavía no hay cajas en esta casa.'), btn);
-  }).join('');
+  }).join('') + (cajasDe(estado.casa).length > 1 ? '<button class="btn ghost" data-action="qr-todas">Imprimir los códigos QR de estas cajas</button>' : '');
 }
 function vistaCaja(c) {
   const ls = lotesDe(c.id);
   const lu = buscar('lugares', c.lugarId);
-  return `<section><div class="lista">${ls.length ? ls.map(l => filaLote(l)).join('') : vacio('Esta caja está vacía. Toca “+ Producto” para guardar algo.')}</div></section>
+  const foto = buscar('fotos', c.id);
+  return `${foto ? `<button class="foto" data-action="ver-foto" data-id="${esc(c.id)}" aria-label="Ver la foto de la caja"><img src="${esc(foto.datos)}" alt="Foto de ${esc(c.nombre)}"></button>` : ''}
+    <div class="acciones">${foto ? '' : `<button class="btn ghost" data-action="tomar-foto" data-id="${esc(c.id)}">Tomar foto</button>`}
+      <button class="btn ghost" data-action="qr" data-id="${esc(c.id)}">Código QR</button></div>
+    ${foto ? '' : `<button class="link" data-action="elegir-foto" data-id="${esc(c.id)}">Elegir una foto de la galería</button>`}
+    <section><div class="lista">${ls.length ? ls.map(l => filaLote(l)).join('') : vacio('Esta caja está vacía. Toca “+ Producto” para guardar algo.')}</div></section>
     <div class="bloque"><h2>Revisión cada ${MESES_REVISION} meses</h2>
       <p class="muted">Última: ${fechaCorta(c.revisada)}. Próxima: ${fechaCorta(proximaRevision(c))}.</p>
       <div class="acciones"><button class="btn primary" data-action="revisada" data-id="${esc(c.id)}">Ya revisé esta caja</button>
@@ -238,7 +244,14 @@ function vistaAjustes() {
       <div class="acciones"><button class="btn ghost" data-action="exportar">Descargar copia</button><button class="btn ghost" data-action="importar">Recuperar copia</button></div>
       <input type="file" id="archivo" accept=".json,application/json" hidden></div>`;
 }
+function avisoEscaneada() {
+  return `<div class="bloque"><h2>Esta caja no está en este celular</h2>
+    <p class="muted">${window.Sync && window.Sync.conectado ? 'Puede que aún se esté descargando, que la hayan eliminado o que sea de otra despensa.' : 'Entra con la cuenta de Google que tiene acceso a la despensa para ver qué contiene.'}</p>
+    <div class="acciones">${window.Sync && window.Sync.conectado ? '' : '<button class="btn primary" data-action="sync-entrar">Entrar con Google</button>'}
+    <button class="btn ghost" data-action="olvidar-escaneada">Cerrar aviso</button></div></div>`;
+}
 function render() {
+  if (estado.escaneada && buscar('cajas', estado.escaneada)) { const id = estado.escaneada; estado.escaneada = null; irA('cajas', id); return; }
   const sinCasas = !db.lugares.length;
   if (estado.casa && !buscar('lugares', estado.casa)) estado.casa = '';
   let caja = estado.caja && buscar('cajas', estado.caja);
@@ -256,8 +269,8 @@ function render() {
   });
   $('#casas').innerHTML = (sinCasas || enAjustes || caja || db.lugares.length < 2) ? '' :
     [{ id: '', nombre: 'Todas' }, ...lugares()].map(l => `<button class="pill${l.id === estado.casa ? ' activo' : ''}" aria-pressed="${l.id === estado.casa}" data-action="casa" data-id="${esc(l.id)}">${esc(l.nombre)}</button>`).join('');
-  $('#vista').innerHTML = enAjustes ? vistaAjustes() : sinCasas ? vistaBienvenida() : caja ? vistaCaja(caja)
-    : { avisos: vistaAvisos, cajas: vistaCajas, productos: vistaProductos }[estado.tab]();
+  $('#vista').innerHTML = (estado.escaneada && !enAjustes ? avisoEscaneada() : '') + (enAjustes ? vistaAjustes() : sinCasas ? vistaBienvenida() : caja ? vistaCaja(caja)
+    : { avisos: vistaAvisos, cajas: vistaCajas, productos: vistaProductos }[estado.tab]());
 }
 
 /* ---------- formularios ---------- */
@@ -382,10 +395,38 @@ document.addEventListener('click', e => {
       poner('cajas', { ...c, revisada: hoy() });
       listo(`${c.nombre} revisada`, () => { poner('cajas', c); subir(); render(); }); break;
     }
+    case 'tomar-foto': case 'elegir-foto':
+      estado.fotoDe = id; $(el.dataset.action === 'tomar-foto' ? '#camara' : '#galeria').click(); break;
+    case 'ver-foto': {
+      const c = buscar('cajas', id), f = buscar('fotos', id); if (!f) break;
+      abrirSheet(`<h2>${esc(c.nombre)}</h2><p class="muted">Foto del ${fechaCorta(f.fecha)}</p><img class="foto-grande" src="${esc(f.datos)}" alt="Foto de ${esc(c.nombre)}">
+        <div class="acciones"><button class="btn primary" data-action="tomar-foto" data-id="${esc(id)}">Tomar otra</button>
+        <button class="btn ghost" data-action="elegir-foto" data-id="${esc(id)}">Elegir de la galería</button>
+        <button class="btn peligro" data-action="quitar-foto" data-id="${esc(id)}">Quitar foto</button></div>`); break;
+    }
+    case 'quitar-foto': {
+      const f = buscar('fotos', id); if (!f) return cerrarSheet();
+      quitar('fotos', id);
+      listo('Foto quitada', () => { poner('fotos', f); subir(); render(); }); break;
+    }
+    case 'qr': {
+      const c = buscar('cajas', id);
+      abrirSheet(`<h2>Código QR</h2><p class="muted">Pégalo en la caja. Al escanearlo con la cámara del celular se abre su contenido.</p>
+        <img class="etiqueta" src="${etiqueta(c).toDataURL('image/png')}" alt="Etiqueta con código QR de ${esc(c.nombre)}">
+        <div class="acciones"><button class="btn primary" data-action="qr-imprimir" data-id="${esc(id)}">Imprimir</button>
+        <button class="btn ghost" data-action="qr-guardar" data-id="${esc(id)}">Guardar imagen</button></div>`); break;
+    }
+    case 'qr-imprimir': imprimir([buscar('cajas', id)]); break;
+    case 'qr-todas': imprimir(cajasDe(estado.casa)); break;
+    case 'qr-guardar': {
+      const c = buscar('cajas', id);
+      etiqueta(c).toBlob(b => { descargar(b, `qr-${norm(c.nombre).replace(/[^a-z0-9]+/g, '-')}.png`); toast('Imagen guardada en Descargas'); }); break;
+    }
+    case 'olvidar-escaneada': estado.escaneada = null; render(); break;
     case 'borrar-caja': {
       const c = buscar('cajas', id), ls = lotesDe(id);
       if (!confirm(ls.length ? `“${c.nombre}” tiene ${plural(ls.length, 'producto', 'productos')}. ¿Eliminar la caja y todo su contenido?` : `¿Eliminar “${c.nombre}”?`)) return;
-      ls.forEach(l => quitar('lotes', l.id)); quitar('cajas', id); subir(); ocultarSheet();
+      ls.forEach(l => quitar('lotes', l.id)); if (buscar('fotos', id)) quitar('fotos', id); quitar('cajas', id); subir(); ocultarSheet();
       // salir de la hoja y de la caja a la vez
       history.go(history.state && history.state.caja ? -2 : -1); toast('Caja eliminada'); break;
     }
@@ -416,6 +457,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target, f = t.form;
   if (t.id === 'filtroCat') { estado.categoria = t.value; $('#resultados').innerHTML = resultados(); }
+  if ((t.id === 'camara' || t.id === 'galeria') && t.files[0]) { guardarFoto(t.files[0], estado.fotoDe); t.value = ''; }
   if (t.id === 'archivo' && t.files[0]) { importar(t.files[0]); t.value = ''; }
   if (f && f.id === 'fLote') {
     if (t.name === 'tieneVence') ajustarFormLote(f);
@@ -444,7 +486,11 @@ document.addEventListener('submit', e => {
   } else if (f.id === 'fCaja') {
     const c = id ? buscar('cajas', id) : { id: uid(), revisada: hoy() };
     poner('cajas', { ...c, nombre: v('nombre'), lugarId: v('lugarId') });
-    if (!id) guardarPref('ultimaCaja', c.id);
+    if (!id) { // recién creada: abrir su página, donde están la foto y el QR
+      guardarPref('ultimaCaja', c.id); subir(); ocultarSheet();
+      estado.tab = 'cajas'; estado.caja = c.id; history.replaceState({ tab: 'cajas', caja: c.id }, '');
+      render(); window.scrollTo(0, 0); toast('Caja creada. Puedes tomarle una foto.'); return;
+    }
     listo('Caja guardada');
   } else if (f.id === 'fUsar') {
     const l = buscar('lotes', id);
@@ -471,14 +517,69 @@ document.addEventListener('submit', e => {
   } else if (f.id === 'fCompartir') { window.Sync.compartir(v('email')); }
 });
 
+/* ---------- foto y código QR de cada caja ---------- */
+// Foto de referencia: se reduce a unos 50 KB para que quepa en el celular y se sincronice rápido
+async function reducirFoto(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    for (let lado = 720, calidad = .65; ; lado *= .8, calidad = Math.max(.4, calidad - .08)) {
+      const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      const datos = c.toDataURL('image/jpeg', calidad);
+      if (datos.length < 90000 || lado < 200) return datos;
+    }
+  } finally { URL.revokeObjectURL(url); }
+}
+async function guardarFoto(archivo, id) {
+  let datos;
+  try { datos = await reducirFoto(archivo); } catch (e) { toast('No se pudo leer esa foto. Prueba con otra.'); return; }
+  if (!buscar('cajas', id)) { toast('Esa caja ya no existe'); return; }
+  const antes = { fotos: [...db.fotos], sucio: db.sucios['fotos/' + id] };
+  poner('fotos', { id, datos, fecha: hoy() });
+  if (!guardarLocal()) { // sin espacio: dejar todo como estaba para no perder el inventario
+    db.fotos = antes.fotos;
+    if (antes.sucio) db.sucios['fotos/' + id] = antes.sucio; else delete db.sucios['fotos/' + id];
+    guardarLocal(); return;
+  }
+  listo('Foto guardada');
+}
+const enlaceCaja = id => new URL('./?caja=' + encodeURIComponent(id), location.href).href;
+// Etiqueta lista para imprimir: nombre de la caja, casa y QR
+function etiqueta(caja) {
+  const q = qrcode(0, 'M'); q.addData(enlaceCaja(caja.id)); q.make();
+  const n = q.getModuleCount(), m = Math.floor(600 / (n + 8)), lado = m * n, W = 640, H = lado + 200;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000'; x.textAlign = 'center';
+  const x0 = Math.round((W - lado) / 2), y0 = m * 4;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(x0 + j * m, y0 + i * m, m, m);
+  const escribir = (texto, max, y, peso) => {
+    let t = max; do { x.font = `${peso} ${t}px system-ui, sans-serif`; t -= 2; } while (x.measureText(texto).width > W - 40 && t > 14);
+    x.fillText(texto, W / 2, y, W - 40);
+  };
+  escribir(caja.nombre, 52, H - 62, 700);
+  escribir((buscar('lugares', caja.lugarId) || {}).nombre || '', 32, H - 18, 400);
+  return c;
+}
+async function imprimir(cajas) {
+  const z = $('#impresion');
+  z.innerHTML = cajas.map(c => `<img src="${etiqueta(c).toDataURL('image/png')}" alt="">`).join('');
+  await Promise.all([...z.querySelectorAll('img')].map(i => i.decode()));
+  window.print();
+}
+function descargar(blob, nombre) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 /* ---------- copia de seguridad ---------- */
 function exportar() {
   const datos = Object.fromEntries(COLS.map(c => [c, db[c]]));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'mi-despensa', exportado: new Date().toISOString(), datos }, null, 2)], { type: 'application/json' }));
-  a.download = `mi-despensa-${hoy()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  descargar(new Blob([JSON.stringify({ app: 'mi-despensa', exportado: new Date().toISOString(), datos }, null, 2)], { type: 'application/json' }), `mi-despensa-${hoy()}.json`);
   toast('Copia descargada');
 }
 async function importar(archivo) {
@@ -486,11 +587,13 @@ async function importar(archivo) {
   try {
     const j = JSON.parse(await archivo.text());
     d = j.datos;
+    if (d && !d.fotos) d.fotos = [];   // copias anteriores a las fotos
     const fecha = x => /^\d{4}-\d\d-\d\d$/.test(x);
     const valido = j.app === 'mi-despensa' && COLS.every(c => Array.isArray(d[c]) && d[c].every(x => x && typeof x.id === 'string' && /^[\w-]+$/.test(x.id)))
       && d.lugares.every(l => typeof l.nombre === 'string')
       && d.cajas.every(c => typeof c.nombre === 'string' && fecha(c.revisada))
-      && d.lotes.every(l => typeof l.producto === 'string' && typeof l.cantidad === 'number' && fecha(l.compra) && (!l.vence || fecha(l.vence)));
+      && d.lotes.every(l => typeof l.producto === 'string' && typeof l.cantidad === 'number' && fecha(l.compra) && (!l.vence || fecha(l.vence)))
+      && d.fotos.every(f => /^data:image\/jpeg;base64,[\w+/=]+$/.test(f.datos) && fecha(f.fecha));
     if (!valido) throw new Error('formato');
   } catch (e) { alert('Ese archivo no es una copia de Mi Despensa.'); return; }
   const enNube = window.Sync && window.Sync.conectado;
@@ -508,7 +611,9 @@ window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) { db = carg
 // Si la app quedó abierta de un día para otro, los días restantes cambian
 let diaVisto = hoy();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && hoy() !== diaVisto) { diaVisto = hoy(); if (sheet.hidden) render(); } });
-history.replaceState({ tab: estado.tab }, '');
+// Un QR escaneado abre la app con ?caja=…
+estado.escaneada = new URLSearchParams(location.search).get('caja');
+history.replaceState({ tab: estado.tab }, '', location.pathname);
 render();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

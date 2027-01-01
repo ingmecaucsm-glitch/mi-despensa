@@ -13,6 +13,11 @@ Asistente-diario (incluyen las dos apps) y se pegan en Firebase → *Firestore �
 ## Compartir
 Ajustes → *Entrar con Google* → escribe el correo de cada familiar → *Dar acceso*.
 
+## Foto y código QR
+Cada caja puede tener una foto de referencia (se reduce a unos 50 KB) y una etiqueta con QR para imprimir.
+El QR solo contiene la dirección de la caja: quien no tenga acceso a la despensa no ve su contenido.
+
 ## Archivos
 - `app.js`: pantallas y lógica · `sync.js`: sincronización · `sw.js`: uso sin internet
+- `lib/qr/`: generador de códigos QR (Kazuhiko Arase, licencia MIT)
 - `lib/firebase/`: librería de Firebase (licencia Apache 2.0)
