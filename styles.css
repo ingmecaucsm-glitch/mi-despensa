@@ -83,7 +83,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-weigh
 .segmento input:checked + span { background: var(--surface); font-weight: 700; color: var(--accent); }
 .segmento input:focus-visible + span { outline: 3px solid var(--accent); }
 
-.toast { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; background: var(--text); color: var(--bg); border-radius: 12px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toast { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(152px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; background: var(--text); color: var(--bg); border-radius: 12px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 36px; }
 /* Con un formulario abierto, el mensaje va arriba para no tapar los campos */
 .sheet-fondo:not([hidden]) ~ .toast { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
@@ -101,3 +101,14 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-weigh
   #impresion { display: block; }
   #impresion img { width: 7cm; margin: .4cm; border: 1px dashed #999; break-inside: avoid; }
 }
+
+/* ---------- dictado ---------- */
+.fab-voz { right: auto; left: max(16px, calc(50vw - 304px)); background: var(--surface); color: var(--accent); border: 1px solid var(--border); }
+.voz-mic { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; margin-top: 14px; border: 0; border-radius: 16px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.voz-mic.escuchando { background: var(--danger); color: var(--bg); }
+.centro { text-align: center; margin: 10px 0 0; } .centro:empty { display: none; }
+.sheet h3 { font-size: 1rem; margin: 0; } .sheet > #sheetBody > .bloque { margin-top: 14px; }
+.sheet .dictado { border: 1px solid var(--border); padding: 14px; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.aviso-vence { color: var(--warn); }
+.falta { color: var(--danger); } .falta input { border: 2px solid var(--danger); color: var(--text); }

@@ -17,7 +17,12 @@ Ajustes → *Entrar con Google* → escribe el correo de cada familiar → *Dar 
 Cada caja puede tener una foto de referencia (se reduce a unos 50 KB) y una etiqueta con QR para imprimir.
 El QR solo contiene la dirección de la caja: quien no tenga acceso a la despensa no ve su contenido.
 
+## Dictado por voz
+Botón *Dictar*: di cantidad, producto, tamaño y vencimiento; se pueden decir varios productos seguidos.
+La app muestra lo que entendió para corregirlo antes de guardar. Necesita internet: el navegador convierte la voz en texto.
+
 ## Archivos
 - `app.js`: pantallas y lógica · `sync.js`: sincronización · `sw.js`: uso sin internet
+- `dictado.js`: dictado por voz
 - `lib/qr/`: generador de códigos QR (Kazuhiko Arase, licencia MIT)
 - `lib/firebase/`: librería de Firebase (licencia Apache 2.0)

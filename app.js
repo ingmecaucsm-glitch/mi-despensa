@@ -16,7 +16,7 @@ const CATEGORIAS = [
   ['Leche y lácteos', /\b(leche|yogur|queso|mantequilla|crema)/],
   ['Harinas y fideos', /\b(harina|fideo|tallarin|pasta|semola|maicena|chuno|avena|galleta)/],
   ['Líquidos y botellas', /\b(agua|gaseosa|vinagre|sillao|salsa|vino|pisco|jugo|nectar|botella|bebida|cerveza)/],
-  ['Granel', /\b(arroz|haba|lenteja|frijol|frejol|garbanzo|pallar|arveja|azucar|sal|quinua|trigo|maiz|cancha|mote|morron|menestra|kiwicha|mani|pasa)/],
+  ['Granel', /\b(arroz|haba|lenteja|frijol|frejol|garbanzo|pallar|arveja|azucar|sal|quinua|trigo|maiz|cancha|mote|morron|menestra|kiwicha|mani|pasa|chia|linaza|ajonjoli|canihua|cebada|soya|pecana|almendra|nuez|nueces|oregano|canela|especia)/],
   ['Otros', null]
 ];
 
@@ -48,6 +48,11 @@ const redondear = n => Math.round(n * 1000) / 1000;
 function numero(v) { const n = Number(String(v).trim().replace(',', '.')); return Number.isFinite(n) ? redondear(n) : NaN; }
 const nf = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 3 });
 const cantidadTxt = l => l.unidad === 'und' ? `${nf.format(l.cantidad)} ${l.cantidad === 1 ? 'unidad' : 'unidades'}` : `${nf.format(l.cantidad)} ${l.unidad}`;
+// Marca, envase y peso van aparte; "nota" queda para lo guardado antes o aclaraciones
+const nombreDe = l => l.producto + (l.marca ? ' ' + l.marca : '');
+const detalleDe = l => [[l.envase, l.tamano].filter(Boolean).join(' de ') + (l.apodo ? `${l.envase || l.tamano ? ' ' : ''}(${l.apodo})` : ''), l.nota].filter(Boolean).join(' · ');
+const LISTA_ENVASES = ['tarro', 'caja de cartón', 'lata', 'botella', 'bolsa', 'paquete', 'frasco', 'sobre', 'sachet', 'saco', 'pote', 'bidón', 'galón', 'envase'];
+const opcionesEnvase = v => opciones([['', 'Sin indicar'], ...LISTA_ENVASES.map(e => [e, e[0].toUpperCase() + e.slice(1)])], v || '');
 const categoriaDe = nombre => { const n = norm(nombre); return (CATEGORIAS.find(([, re]) => re && re.test(n)) || ['Otros'])[0]; };
 
 /* ---------- datos ---------- */
@@ -121,11 +126,11 @@ function guardadoTxt(l) {
 }
 function filaLote(l, conUbicacion) {
   return `<div class="fila"><button class="fila-main" data-action="editar-lote" data-id="${esc(l.id)}">
-      <strong>${esc(l.producto)}</strong>
-      <span>${esc(cantidadTxt(l))}${l.nota ? ' · ' + esc(l.nota) : ''}</span>
+      <strong>${esc(nombreDe(l))}</strong>
+      <span>${esc([cantidadTxt(l), detalleDe(l)].filter(Boolean).join(' · '))}</span>
       <span class="muted small">${conUbicacion ? esc(ubicacion(l)) + ' · ' : ''}${guardadoTxt(l)}</span>
       ${badge(l)}
-    </button><button class="btn-sm" data-action="usar" data-id="${esc(l.id)}" aria-label="Usar ${esc(l.producto)}">Usar</button></div>`;
+    </button><button class="btn-sm" data-action="usar" data-id="${esc(l.id)}" aria-label="Usar ${esc(nombreDe(l))}">Usar</button></div>`;
 }
 const seccion = (titulo, filas, extra = '') => `<section><div class="sec-head"><h2>${titulo}</h2>${extra}</div><div class="lista">${filas}</div></section>`;
 const vacio = (texto, boton = '') => `<div class="vacio"><p>${texto}</p>${boton}</div>`;
@@ -228,7 +233,7 @@ function totales(ls) {
 }
 function resultados() {
   const q = norm(estado.busqueda);
-  const ls = lotesVisibles().filter(l => (!estado.categoria || l.categoria === estado.categoria) && (!q || norm(l.producto + ' ' + (l.nota || '')).includes(q)));
+  const ls = lotesVisibles().filter(l => (!estado.categoria || l.categoria === estado.categoria) && (!q || norm(nombreDe(l) + ' ' + detalleDe(l)).includes(q)));
   if (!ls.length) return vacio(q || estado.categoria ? 'No hay productos que coincidan.' : 'Aún no hay productos guardados.');
   const grupos = new Map();
   ls.forEach(l => { const k = norm(l.producto); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); });
@@ -260,7 +265,7 @@ function render() {
   $('#titulo').textContent = enAjustes ? 'Ajustes' : caja ? caja.nombre : 'Mi Despensa';
   $('#volver').hidden = !(caja || enAjustes);
   $('#btnAjustes').hidden = enAjustes || (sinCasas && !(window.Sync && window.Sync.conectado));
-  $('#fab').hidden = sinCasas || enAjustes;
+  $('#fab').hidden = $('#fabVoz').hidden = sinCasas || enAjustes;
   $('#tabs').hidden = sinCasas;
   document.querySelectorAll('#tabs button').forEach(b => {
     const act = b.dataset.tab === estado.tab;
@@ -282,19 +287,23 @@ function formLote(l, cajaId) {
   return `<h2>${nuevo ? 'Guardar un producto' : 'Editar producto'}</h2>
   <form id="fLote" data-id="${esc(l.id || '')}"${nuevo ? '' : ' data-manual="1"'}>
     <label class="lbl">Caja<select name="cajaId" required>${visibles}</select></label>
-    <label class="lbl">Producto<input name="producto" list="conocidos" value="${esc(l.producto)}" required maxlength="80" autocomplete="off" placeholder="Habas enteras"></label>
+    <label class="lbl">Producto<input name="producto" list="conocidos" value="${esc(l.producto)}" required maxlength="80" autocomplete="off" placeholder="Leche"></label>
+    <label class="lbl">Marca<input name="marca" list="marcas" value="${esc(l.marca || '')}" maxlength="60" autocomplete="off" placeholder="Opcional: Gloria"></label>
+    <datalist id="marcas">${[...new Set(db.lotes.map(x => x.marca).filter(Boolean))].sort().map(m => `<option value="${esc(m)}">`).join('')}</datalist>
     <datalist id="conocidos">${conocidos.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     <label class="lbl">Cantidad<input name="cantidad" value="${l.cantidad === '' ? '' : esc(String(l.cantidad).replace('.', ','))}" inputmode="decimal" required autocomplete="off" placeholder="0"></label>
     <fieldset><legend>Medida</legend>${segmento('unidad', UNIDADES, l.unidad)}</fieldset>
+    <div class="dos"><label class="lbl">Envase<select name="envase">${opcionesEnvase(l.envase)}</select></label>
+      <label class="lbl">Peso o tamaño<input name="tamano" value="${esc(l.tamano || '')}" maxlength="40" autocomplete="off" placeholder="400 g"></label></div>
     <label class="lbl">Tipo de producto<select name="categoria">${opciones(CATEGORIAS.map(([c]) => [c, c]), l.categoria || 'Otros')}</select></label>
     <fieldset><legend>¿Tiene fecha de vencimiento?</legend>${segmento('tieneVence', [['si', 'Sí'], ['no', 'No tiene']], nuevo || l.vence ? 'si' : 'no')}</fieldset>
     <label class="lbl" id="campoVence">Vence el<input type="date" name="vence" value="${esc(l.vence || '')}"><small>Si el envase solo dice mes y año, pon el último día de ese mes.</small></label>
     <label class="lbl">Comprado el<input type="date" name="compra" value="${esc(l.compra)}" max="${hoy()}" required></label>
     <label class="check"><input type="checkbox" name="compraAprox"${l.compraAprox ? ' checked' : ''}> No recuerdo la fecha exacta</label>
-    <label class="lbl">Marca o tamaño<input name="nota" value="${esc(l.nota || '')}" maxlength="80" autocomplete="off" placeholder="Opcional: botella de 1 L"></label>
+    <label class="lbl">Nota<input name="nota" value="${esc(l.nota || '')}" maxlength="80" autocomplete="off" placeholder="Opcional"></label>
     <div class="acciones"><button class="btn primary" value="cerrar">Guardar</button>
     ${nuevo ? '<button class="btn ghost" value="otro">Guardar y agregar otro</button>' : ''}</div>
-    ${nuevo ? '' : `${l.vence ? `<a class="btn ghost" target="_blank" rel="noopener" href="${esc(enlaceCalendar('Por vencer: ' + l.producto, sumarDias(l.vence, -DIAS_AVISO), `Vence el ${fechaCorta(l.vence)}. Está en ${ubicacion(l)}.`))}">Recordar en Google Calendar</a>` : ''}
+    ${nuevo ? '' : `${l.vence ? `<a class="btn ghost" target="_blank" rel="noopener" href="${esc(enlaceCalendar('Por vencer: ' + nombreDe(l), sumarDias(l.vence, -DIAS_AVISO), `Vence el ${fechaCorta(l.vence)}. Está en ${ubicacion(l)}.`))}">Recordar en Google Calendar</a>` : ''}
       <button type="button" class="btn peligro" data-action="borrar-lote" data-id="${esc(l.id)}">Eliminar</button>`}
   </form>`;
 }
@@ -305,7 +314,7 @@ function ajustarFormLote(f) {
 }
 function formUsar(l) {
   const peso = l.unidad === 'kg' || l.unidad === 'g';
-  return `<h2>Usar ${esc(l.producto)}</h2><p class="muted">Quedan ${esc(cantidadTxt(l))} en ${esc(ubicacion(l))}.</p>
+  return `<h2>Usar ${esc(nombreDe(l))}</h2><p class="muted">Quedan ${esc(cantidadTxt(l))} en ${esc(ubicacion(l))}.</p>
   <form id="fUsar" data-id="${esc(l.id)}">
     <label class="lbl">¿Cuánto usaste?<input name="cantidad" inputmode="decimal" required autocomplete="off" value="${l.unidad === 'und' ? 1 : ''}" placeholder="0"></label>
     ${peso ? `<fieldset><legend>Medida</legend>${segmento('unidad', [['kg', 'Kilos'], ['g', 'Gramos']], l.unidad)}</fieldset>` : ''}
@@ -337,7 +346,7 @@ function abrirSheet(html) {
   document.body.classList.add('sin-scroll');
   const f = $('#fLote'); if (f) ajustarFormLote(f);
 }
-function ocultarSheet() { sheet.hidden = true; $('#sheetBody').innerHTML = ''; document.body.classList.remove('sin-scroll'); }
+function ocultarSheet() { detenerVoz(); sheet.hidden = true; $('#sheetBody').innerHTML = ''; document.body.classList.remove('sin-scroll'); }
 function cerrarSheet() { if (sheet.hidden) return; ocultarSheet(); if (history.state && history.state.sheet) history.back(); }
 // El botón "atrás" del celular cierra la hoja, luego la caja o Ajustes
 window.addEventListener('popstate', e => {
@@ -381,6 +390,11 @@ document.addEventListener('click', e => {
     case 'nuevo-lote':
       if (!db.cajas.length) { toast('Primero crea una caja'); abrirSheet(formCaja()); break; }
       abrirSheet(formLote(null, estado.caja || (estado.casa && !cajasDe(estado.casa).some(c => c.id === leerPref('ultimaCaja')) ? (cajasDe(estado.casa)[0] || {}).id : ''))); break;
+    case 'dictar':
+      if (!db.cajas.length) { toast('Primero crea una caja'); abrirSheet(formCaja()); break; }
+      abrirDictado(); break;
+    case 'dictado-hablar': if (reconocedor) reconocedor.stop(); else escuchar(); break;
+    case 'dictado-quitar': leerTarjetas(); dictado.items.splice(Number(el.dataset.i), 1); dictado.estado = ''; pintarDictado(); break;
     case 'editar-lote': abrirSheet(formLote(buscar('lotes', id))); break;
     case 'usar': abrirSheet(formUsar(buscar('lotes', id))); break;
     case 'acabado': case 'borrar-lote': {
@@ -508,12 +522,14 @@ document.addEventListener('submit', e => {
     const vence = f.tieneVence.value === 'si' ? v('vence') : '';
     const base = id ? buscar('lotes', id) || { id } : { id: uid(), creado: new Date().toISOString() };
     poner('lotes', { ...base, cajaId: v('cajaId'), producto: v('producto'), cantidad, unidad: f.unidad.value, categoria: v('categoria'),
-      vence: vence || null, compra: v('compra'), compraAprox: f.compraAprox.checked, nota: v('nota') });
+      vence: vence || null, compra: v('compra'), compraAprox: f.compraAprox.checked, nota: v('nota'), marca: v('marca'), envase: v('envase'), tamano: v('tamano') });
     guardarPref('ultimaCaja', v('cajaId'));
     if (e.submitter && e.submitter.value === 'otro') {
       subir(); render(); toast(`${v('producto')} guardado`);
       abrirSheet(formLote(null, v('cajaId'))); $('.sheet').scrollTop = 0; $('#fLote').producto.focus();
     } else listo(`${v('producto')} guardado`);
+  } else if (f.id === 'fDictado') { detenerVoz(); guardarDictado();
+  } else if (f.id === 'fFrase') { if (v('frase')) { detenerVoz(); agregarDictado(v('frase')); }
   } else if (f.id === 'fCompartir') { window.Sync.compartir(v('email')); }
 });
 
